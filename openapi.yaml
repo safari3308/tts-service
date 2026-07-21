@@ -1,0 +1,89 @@
+openapi: 3.0.3
+info:
+  title: Kokoro Distributed TTS Engine Secure API
+  description: API for Text-to-Speech conversion using the Kokoro model, supporting bilingual English-Vietnamese voice synthesis, secured with Bearer Token authentication.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: http://192.168.1.50:8000
+    description: CoreOS VM server (Proxmox)
+
+paths:
+  /v1/audio/speech:
+    post:
+      summary: Text-to-Speech Conversion (TTS)
+      description: Accepts text, language, and voice role to render an audio stream in WAV 16-bit PCM 24kHz format.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TTSRequest'
+      responses:
+        '200':
+          description: Audio rendered successfully. Returns a binary data stream.
+          content:
+            audio/wav:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid request (empty text data).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '403':
+          description: Access denied (invalid or missing token).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          description: Internal server error during AI processing or audio rendering.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Enter the `API_TOKEN` configured on the server (do not include the word Bearer).
+
+  schemas:
+    TTSRequest:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          description: The text content to convert into speech.
+          example: "Hello everyone, the system is working successfully!"
+        lang:
+          type: string
+          description: Target speech language.
+          enum: [vi, en]
+          default: vi
+          example: vi
+        role:
+          type: string
+          description: Voice role (A = Primary/Female voice, B = Secondary/Male voice).
+          enum: [A, B]
+          default: A
+          example: A
+
+    APIError:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: Error message detail returned from the system.
+          example: "Invalid token"
