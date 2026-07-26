@@ -52,6 +52,7 @@ class TTSRequest(BaseModel):
     text: str
     lang: str = "vi"   # "vi" or "en"
     role: str = "A"    # "A" or "B"
+    speed: float = 1.0 # ⚡ Receive reading speed from Go client (default is 1.0)
 
 @app.post("/v1/audio/speech")
 def text_to_speech(req: TTSRequest, token: str = Depends(verify_token)):
@@ -60,21 +61,24 @@ def text_to_speech(req: TTSRequest, token: str = Depends(verify_token)):
         raise HTTPException(status_code=400, detail="Empty text prompt")
 
     try:
-        # 1. Route AI Engine by target language
+        # 1. Route AI Engine theo ngôn ngữ mục tiêu
         if req.lang == "en":
             pipeline = engines["en"]
             active_voice = en_voices["A"] if req.role == "A" else en_voices["B"]
-            generator = pipeline(text, voice=active_voice, speed=1.0)
+            
+            # 🚀 pass req.speed into pipeline of Kokoro English
+            generator = pipeline(text, voice=active_voice, speed=req.speed)
             chunks = [audio for _, _, audio in generator if audio is not None]
             if not chunks:
                 raise Exception("EN TTS rendering failed")
             speech = np.concatenate(chunks)
         else:
             engine = engines["vi_a"] if req.role == "A" else engines["vi_b"]
-            speech, _ = engine.synthesize(text)
-
-        if speech is None or len(speech) == 0:
-            raise Exception("Failed to generate audio sample data")
+            
+            # 🚀 pass req.speed into engine.synthesize() of Kokoro Vietnamese
+            speech, _ = engine.synthesize(text, speed=req.speed)
+            if speech is None or len(speech) == 0:
+                raise Exception("Failed to generate audio sample data")
 
         # 2. Peak Normalization
         peak = np.max(np.abs(speech))
@@ -85,7 +89,6 @@ def text_to_speech(req: TTSRequest, token: str = Depends(verify_token)):
         wav_io = io.BytesIO()
         sf.write(wav_io, speech, 24000, subtype='PCM_16', format='WAV')
         wav_io.seek(0)
-
         return StreamingResponse(wav_io, media_type="audio/wav")
 
     except Exception as e:
