@@ -133,3 +133,7 @@ async def sync_subtitle(
     except Exception as e:
         print(f"❌ Subsync Exception: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
