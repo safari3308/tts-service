@@ -29,7 +29,7 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 
 # Cache specialized language engine instances
 engines = {
-    "vi_a": KokoroVietnamese(device=device, voice="diem_trinh"),
+    "vi_a": KokoroVietnamese(device=device, voice="duc_duy"),
     "vi_b": KokoroVietnamese(device=device, voice="hung_thinh"),
     "en": KPipeline(lang_code='a')
 }

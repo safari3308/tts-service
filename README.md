@@ -54,7 +54,7 @@ Build and run with GPU acceleration:
 
 ```bash
 docker build -t kokoro-tts-gpu .
-// docker build --build-arg CACHE_BUST=$(date +%s) -t tts-service .
+// docker build --build-arg CACHE_BUST=$(date +%s) -t kokoro-tts-gpu .
 
 docker run -d --name tts-secure-service --gpus all -p 8000:8000 -e API_TOKEN=my_super_secret_token_123 --restart unless-stopped kokoro-tts-gpu
 ```
