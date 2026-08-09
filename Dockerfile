@@ -23,8 +23,11 @@ RUN pip install --no-cache-dir \
     soundfile \
     ffsubsync \
     kokoro \
-    onnxruntime-gpu \
-    "kokoro-vietnamese[onnx] @ git+https://github.com/iamdinhthuan/Kokoro-Vietnamese.git"
+    onnxruntime-gpu
+
+# 🌟 4. Install custom fixed forks (vig2p & Kokoro-Vietnamese)
+RUN pip install --no-cache-dir "git+https://github.com/safari3308/vig2p.git@main"
+RUN pip install --no-cache-dir "kokoro-vietnamese[onnx] @ git+https://github.com/safari3308/Kokoro-Vietnamese.git@main"
 
 COPY app.py /app/
 EXPOSE 8000
