@@ -40,12 +40,21 @@ Synchronizes a target subtitle file (`.srt`) with a reference audio (`.aac`) or 
 - `reference_file`: Audio/Sub file upload
 - `ref_type`: `"audio"` or `"sub"`
 
+## Direct run
+
+```bash
+pip install -r requirements.txt
+set API_TOKEN=my_super_secret_token_123
+uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+```
+
 ## Docker Deployment
 
 Build and run with GPU acceleration:
 
 ```bash
 docker build -t kokoro-tts-gpu .
+// docker build --build-arg CACHE_BUST=$(date +%s) -t tts-service .
 
 docker run -d --name tts-secure-service --gpus all -p 8000:8000 -e API_TOKEN=my_super_secret_token_123 --restart unless-stopped kokoro-tts-gpu
 ```
