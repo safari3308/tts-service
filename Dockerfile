@@ -1,7 +1,7 @@
 FROM python:3.10-slim
 
-# 1. Cài đặt System packages (Docker sẽ cache tầng này mãi mãi nếu không đổi OS)
-RUN apt-get update && apt-get install -y \
+# 1. System dependencies (cached across builds)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     ffmpeg \
     build-essential \
@@ -9,23 +9,28 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# 2. Tạo requirements.txt tạm hoặc COPY file dependency tách biệt
-# Chỉ copy các file cấu hình dependency TRƯỚC khi copy source code!
+# 2. Install Python dependencies before copying application code
 COPY requirements.txt .
-
-# 3. Dùng Pip Cache Mount để lưu lại các file .whl (PyTorch, CUDA, ONNX)
-# Dù có clear cache của Docker thì pip vẫn dùng lại wheel đã tải trong host
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 
-# 4: Tạo mốc phá cache riêng cho các repo GitHub
+# 3. GitHub-hosted Vietnamese Kokoro packages (bustable independently)
 ARG CACHE_BUST=1
 RUN pip install --no-cache-dir "git+https://github.com/safari3308/vig2p.git@main"
 RUN pip install --no-cache-dir "kokoro-vietnamese[onnx] @ git+https://github.com/safari3308/Kokoro-Vietnamese.git@main"
 
-# 🌟 5. ĐẶT CODE ỨNG DỤNG Ở DÒNG CUỐI CÙNG
-# Mỗi khi bạn chỉnh sửa app.py, Docker CHỈ REBUILD TỪ DÒNG NÀY TRỞ ĐI (mất 1-2 giây)
-COPY app.py /app/
+# 4. Copy application source & install package in editable/no-deps mode
+COPY pyproject.toml app.py ./
+COPY proto ./proto
+COPY src ./src
+RUN pip install --no-cache-dir --no-deps .
 
-EXPOSE 8000
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+ENV PYTHONUNBUFFERED=1 \
+    HTTP_HOST=0.0.0.0 \
+    HTTP_PORT=8000 \
+    GRPC_HOST=0.0.0.0 \
+    GRPC_PORT=50051
+
+EXPOSE 8000 50051
+
+CMD ["python", "-m", "tts_service"]
