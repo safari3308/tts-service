@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import signal
+from collections.abc import Generator
 
 import uvicorn
 
@@ -15,6 +17,17 @@ from tts_service.transport.grpc.server import create_grpc_server, set_grpc_healt
 from tts_service.transport.http import create_app
 
 logger = logging.getLogger(__name__)
+
+
+class _ManagedUvicornServer(uvicorn.Server):
+    """Uvicorn server that delegates signal handling to serve()."""
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Generator[None, None, None]:
+        yield
+
+    def install_signal_handlers(self) -> None:  # pragma: no cover (uvicorn <0.30)
+        return None
 
 
 async def serve(settings: Settings | None = None) -> None:
@@ -71,8 +84,7 @@ async def serve(settings: Settings | None = None) -> None:
             log_level=cfg.log_level.lower(),
             # Signal handling is coordinated by serve() so both HTTP & gRPC drain cleanly.
         )
-        uvicorn_server = uvicorn.Server(uv_config)
-        uvicorn_server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
+        uvicorn_server = _ManagedUvicornServer(uv_config)
         http_task = asyncio.create_task(uvicorn_server.serve())
         logger.info("HTTP server listening on http://%s:%s", cfg.http_host, cfg.http_port)
 
@@ -81,15 +93,20 @@ async def serve(settings: Settings | None = None) -> None:
 
     if http_task is not None:
         stop_waiter = asyncio.create_task(stop_event.wait())
-        done, pending = await asyncio.wait(
-            {http_task, stop_waiter},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for task in pending:
-            task.cancel()
-        if uvicorn_server is not None and not http_task.done():
-            uvicorn_server.should_exit = True
-            await http_task
+        try:
+            await asyncio.wait(
+                {http_task, stop_waiter},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if not http_task.done():
+                assert uvicorn_server is not None
+                uvicorn_server.should_exit = True
+                await http_task
+        finally:
+            if not stop_waiter.done():
+                stop_waiter.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await stop_waiter
     else:
         await stop_event.wait()
 
@@ -102,7 +119,10 @@ async def serve(settings: Settings | None = None) -> None:
 
 def main() -> None:
     """CLI entrypoint."""
-    asyncio.run(serve())
+    try:
+        asyncio.run(serve())
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

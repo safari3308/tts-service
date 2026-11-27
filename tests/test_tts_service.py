@@ -71,3 +71,26 @@ async def test_synthesize_when_not_ready(test_settings: Settings) -> None:
     unloaded = TTSService(test_settings)
     with pytest.raises(EngineNotReadyError):
         await unloaded.synthesize(text="hello")
+
+
+def test_list_voices_separates_vi_and_en(tts_service: TTSService) -> None:
+    all_data = tts_service.list_voices()
+    assert all_data["engine"] == "kokoro"
+    assert all_data["default_voices"]["vi"] == "duc_duy"
+    assert all_data["default_voices"]["en"] == "af_heart"
+
+    vi_voices = tts_service.list_voices(lang=Language.VI)["voices"]
+    en_voices = tts_service.list_voices(lang=Language.EN)["voices"]
+    assert any(v.id == "duc_duy" for v in vi_voices)
+    assert all("vi" in v.languages for v in vi_voices)
+    assert any(v.id == "af_heart" for v in en_voices)
+    assert any(v.id == "bf_emma" for v in en_voices)
+    assert all("en" in v.languages for v in en_voices)
+
+
+async def test_synthesize_explicit_en_voice(tts_service: TTSService) -> None:
+    result = await tts_service.synthesize(
+        text="Explicit voice test", lang=Language.EN, voice="bf_emma", speed=1.0
+    )
+    assert result.sample_rate == 24000
+    assert result.audio_wav[:4] == b"RIFF"

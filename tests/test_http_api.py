@@ -37,6 +37,20 @@ async def test_health_and_readiness_endpoints(
         assert ready.status_code == 200
         assert ready.json() == {"status": "ready", "engines_loaded": True}
 
+        info = await client.get("/v1/info")
+        assert info.status_code == 200
+        body = info.json()
+        assert body["engine"] == "kokoro"
+        assert body["model"] == "kokoro-v1"
+        assert body["sample_rate"] == test_settings.sample_rate
+        assert body["native_sample_rate"] == 24000
+        assert body["voices"] == {
+            "vi_a": test_settings.vi_voice_a,
+            "vi_b": test_settings.vi_voice_b,
+            "en_a": test_settings.en_voice_a,
+            "en_b": test_settings.en_voice_b,
+        }
+
     unloaded_app = create_app(
         settings=test_settings,
         tts_service=TTSService(test_settings),
@@ -58,16 +72,30 @@ async def test_speech_endpoint_auth_and_synthesis(http_app, test_settings: Setti
         unauth = await client.post("/v1/audio/speech", json={"text": "Hello"})
         assert unauth.status_code == 403
 
-        # Valid token -> 200 WAV
+        # Valid token with explicit voice -> 200 WAV
         resp = await client.post(
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {test_settings.api_token}"},
-            json={"text": "Hello world", "lang": "en", "role": "A", "speed": 1.1},
+            json={"text": "Hello world", "lang": "en", "voice": "af_bella", "speed": 1.1},
         )
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "audio/wav"
         assert resp.headers["x-audio-sample-rate"] == "24000"
         assert resp.content[:4] == b"RIFF"
+
+        # Voices endpoint is public and filters by language
+        vi_resp = await client.get("/v1/voices?lang=vi")
+        assert vi_resp.status_code == 200
+        vi_body = vi_resp.json()
+        assert vi_body["engine"] == "kokoro"
+        assert any(v["id"] == "duc_duy" for v in vi_body["voices"])
+        assert not any(v["id"] == "af_heart" for v in vi_body["voices"])
+
+        en_resp = await client.get("/v1/voices?lang=en")
+        assert en_resp.status_code == 200
+        en_body = en_resp.json()
+        assert any(v["id"] == "af_heart" for v in en_body["voices"])
+        assert not any(v["id"] == "duc_duy" for v in en_body["voices"])
 
 
 async def test_subsync_endpoint(

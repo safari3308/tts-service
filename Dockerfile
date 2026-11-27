@@ -26,6 +26,8 @@ COPY src ./src
 RUN pip install --no-cache-dir --no-deps .
 
 ENV PYTHONUNBUFFERED=1 \
+    GRPC_ENABLE_FORK_SUPPORT=0 \
+    GRPC_VERBOSITY=ERROR \
     HTTP_HOST=0.0.0.0 \
     HTTP_PORT=8000 \
     GRPC_HOST=0.0.0.0 \
